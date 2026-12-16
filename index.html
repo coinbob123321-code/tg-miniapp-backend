@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>TG Mini App</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,'Segoe UI',Roboto,sans-serif}
+body{background:#17212b;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+header{background:#242f3d;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px}
+.avatar{width:40px;height:40px;border-radius:50%;background:#5288c1;display:flex;align-items:center;justify-content:center;font-weight:600}
+.title{font-size:16px;font-weight:600}
+.sub{font-size:12px;color:#7f91a4}
+#chat{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+.msg{max-width:75%;padding:8px 12px;border-radius:12px;font-size:14px;color:#fff;word-wrap:break-word}
+.me{align-self:flex-end;background:#2b5278;border-bottom-right-radius:4px}
+.other{align-self:flex-start;background:#182533;border-bottom-left-radius:4px}
+.time{display:block;font-size:10px;color:#7f91a4;text-align:right;margin-top:2px}
+form{background:#242f3d;padding:10px;display:flex;gap:8px}
+input{flex:1;background:#17212b;border:none;border-radius:20px;padding:10px 14px;color:#fff;font-size:14px;outline:none}
+button{background:#5288c1;color:#fff;border:none;border-radius:50%;width:42px;height:42px;font-size:18px;cursor:pointer}
+</style>
+</head>
+<body>
+<header>
+<div class="avatar" id="avatar">T</div>
+<div><div class="title" id="botName">Telegram Mini App</div><div class="sub" id="status">подключение…</div></div>
+</header>
+<div id="chat"></div>
+<form id="form">
+<input id="input" placeholder="Сообщение…" autocomplete="off">
+<button type="submit">➤</button>
+</form>
+<script>
+// Адрес вашего бэкенда
+const BACKEND_URL = "https://my-peargram-bot.duckdns.org";
+
+const chat=document.getElementById('chat'),form=document.getElementById('form'),input=document.getElementById('input');
+const tg=window.Telegram?.WebApp; if(tg){tg.ready();tg.expand();}
+let chatId=null;
+const initData = tg?.initData || "";
+
+if(tg?.initDataUnsafe?.user){
+  chatId=tg.initDataUnsafe.user.id;
+  document.getElementById('status').textContent='вы: '+(tg.initDataUnsafe.user.username||tg.initDataUnsafe.user.first_name);
+}else{
+  chatId=prompt('Введите ваш chat_id (узнайте у @userinfobot):');
+  document.getElementById('status').textContent='чат: '+chatId;
+}
+
+fetch(BACKEND_URL+'/api/me',{
+  method:'POST',
+  headers:{'Content-Type':'application/json','X-Init-Data':initData}
+})
+.then(r=>r.json())
+.then(d=>{if(d.ok){document.getElementById('botName').textContent=d.result.first_name;document.getElementById('avatar').textContent=(d.result.first_name[0]||'T').toUpperCase();}})
+.catch(()=>document.getElementById('status').textContent='нет связи с бэкендом');
+
+function addMessage(t,mine=true){
+  const d=document.createElement('div');
+  d.className='msg '+(mine?'me':'other');
+  const tm=new Date().toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+  d.innerHTML=t.replace(/</g,'&lt;')+`<span class="time">${tm}</span>`;
+  chat.appendChild(d);
+  chat.scrollTop=chat.scrollHeight;
+}
+
+form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const t=input.value.trim();
+  if(!t||!chatId)return;
+  addMessage(t,true);
+  input.value='';
+  try{
+    const r=await fetch(BACKEND_URL+'/api/send',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-Init-Data':initData},
+      body:JSON.stringify({chat_id:chatId,text:t,initData})
+    }).then(r=>r.json());
+    if(!r.ok)addMessage('⚠️ '+(r.description||'ошибка'),false);
+  }catch(err){addMessage('⚠️ '+err.message,false);}
+});
+
+let offset=0;
+async function poll(){
+  try{
+    const r=await fetch(BACKEND_URL+'/api/updates?offset='+offset,{
+      headers:{'X-Init-Data':initData}
+    }).then(r=>r.json());
+    if(r.ok){
+      r.result.forEach(u=>{
+        if(u.update_id>=offset)offset=u.update_id+1;
+        const m=u.message||u.edited_message;
+        if(m&&m.text&&m.chat.id===chatId)addMessage(m.text,false);
+      });
+    }
+  }catch(e){}
+  setTimeout(poll,3000);
+}
+poll();
+addMessage('👋 Добро пожаловать!',false);
+</script>
+</body>
+</html>

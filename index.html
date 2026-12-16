@@ -33,13 +33,11 @@ button{background:#5288c1;color:#fff;border:none;border-radius:50%;width:42px;he
 <button type="submit">➤</button>
 </form>
 <script>
-// Адрес вашего бэкенда
 const BACKEND_URL = "https://my-peargram-bot.duckdns.org";
 
 const chat=document.getElementById('chat'),form=document.getElementById('form'),input=document.getElementById('input');
 const tg=window.Telegram?.WebApp; if(tg){tg.ready();tg.expand();}
 let chatId=null;
-const initData = tg?.initData || "";
 
 if(tg?.initDataUnsafe?.user){
   chatId=tg.initDataUnsafe.user.id;
@@ -49,10 +47,7 @@ if(tg?.initDataUnsafe?.user){
   document.getElementById('status').textContent='чат: '+chatId;
 }
 
-fetch(BACKEND_URL+'/api/me',{
-  method:'POST',
-  headers:{'Content-Type':'application/json','X-Init-Data':initData}
-})
+fetch(BACKEND_URL+'/api/me',{method:'POST'})
 .then(r=>r.json())
 .then(d=>{if(d.ok){document.getElementById('botName').textContent=d.result.first_name;document.getElementById('avatar').textContent=(d.result.first_name[0]||'T').toUpperCase();}})
 .catch(()=>document.getElementById('status').textContent='нет связи с бэкендом');
@@ -75,8 +70,8 @@ form.addEventListener('submit',async e=>{
   try{
     const r=await fetch(BACKEND_URL+'/api/send',{
       method:'POST',
-      headers:{'Content-Type':'application/json','X-Init-Data':initData},
-      body:JSON.stringify({chat_id:chatId,text:t,initData})
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({chat_id:chatId,text:t})
     }).then(r=>r.json());
     if(!r.ok)addMessage('⚠️ '+(r.description||'ошибка'),false);
   }catch(err){addMessage('⚠️ '+err.message,false);}
@@ -85,9 +80,7 @@ form.addEventListener('submit',async e=>{
 let offset=0;
 async function poll(){
   try{
-    const r=await fetch(BACKEND_URL+'/api/updates?offset='+offset,{
-      headers:{'X-Init-Data':initData}
-    }).then(r=>r.json());
+    const r=await fetch(BACKEND_URL+'/api/updates?offset='+offset).then(r=>r.json());
     if(r.ok){
       r.result.forEach(u=>{
         if(u.update_id>=offset)offset=u.update_id+1;
